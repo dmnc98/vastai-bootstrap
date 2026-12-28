@@ -72,6 +72,7 @@ expect("vLLM arguments", seen["argv"], [
 leaked = {"API_TOKENS", "API_TOKEN_REGEX", "CLOUDFLARE_TUNNEL_TOKEN", "TUNNEL_TOKEN", "CONTAINER_API_KEY"} & set(seen["env"])
 expect("no secrets in vLLM's environment", leaked, set())
 expect("HF_TOKEN reaches vLLM", "HF_TOKEN" in seen["env"], True)
+expect("startup limit reaches vLLM", "VLLM_ENGINE_READY_TIMEOUT_S" in seen["env"], True)
 expect("API token is not forwarded", "Authorization" in seen["headers"], False)
 
 request = urllib.request.Request(BASE + "/v1/stream", headers={"Authorization": f"Bearer {TOKEN_A}"})

@@ -15,5 +15,9 @@ COPY --link --chown=0:0 rootfs/opt/bootstrap/ /opt/bootstrap/
 # Model weights are cached here. Mount a vast.ai volume at /workspace to keep them.
 ENV HF_HOME=/workspace/huggingface
 
+# The first start on a machine may compile GPU kernels for longer than vLLM's default limit
+# of 600 seconds, which would make it give up and start over.
+ENV VLLM_ENGINE_READY_TIMEOUT_S=3600
+
 # No EXPOSE: vast.ai would map it to a public port. All traffic comes in through the tunnel.
 ENTRYPOINT ["/opt/bootstrap/entrypoint.sh"]
