@@ -1,0 +1,46 @@
+# Authenticating proxy: cloudflared -> :8000 (this) -> 127.0.0.1:8001 (vLLM).
+# vLLM's own --api-key only covers some path prefixes, so every path is checked here.
+# API_TOKEN_REGEX is built by entrypoint.sh from API_TOKENS.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+http://:8000 {
+	bind 127.0.0.1
+
+	# Unauthenticated liveness probe: 200 once the model is loaded, 503 before.
+	# The rewrite matters: matching uses the normalized path, but the original spelling
+	# (e.g. /v1/models/../../health) would be forwarded to vLLM without a token.
+	handle /health {
+		rewrite * /health
+		reverse_proxy 127.0.0.1:8001
+	}
+
+	@unauthorized {
+		not header_regexp Authorization "^(?i:bearer) ({$API_TOKEN_REGEX})$"
+		not header_regexp X-Api-Key "^({$API_TOKEN_REGEX})$"
+	}
+	handle @unauthorized {
+		header Content-Type application/json
+		header WWW-Authenticate Bearer
+		respond `{"error":{"message":"Missing or invalid API token","type":"authentication_error","code":401}}` 401
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8001 {
+			# Do not buffer: tokens are streamed as they are generated.
+			flush_interval -1
+			header_up -Authorization
+			header_up -X-Api-Key
+		}
+	}
+
+	# vLLM does not listen until the model is loaded, which shows up here as a 502.
+	handle_errors 502 {
+		header Content-Type application/json
+		header Retry-After 15
+		respond `{"error":{"message":"Model is still loading or restarting","type":"service_unavailable","code":503}}` 503
+	}
+}
